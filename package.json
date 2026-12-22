@@ -1,0 +1,10 @@
+{
+  "name": "tv-boucle",
+  "appName": "Video en boucle",
+  "version": "1.0.0",
+  "description": "Ouvre YouTube sur une video precise et la rejoue en boucle",
+  "packageType": "mods",
+  "websiteURL": "https://www.youtube.com/tv",
+  "main": "boucle.js",
+  "keys": []
+}
