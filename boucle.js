@@ -1,6 +1,8 @@
 (function () {
   // ====== LA SEULE LIGNE A MODIFIER : lien ou identifiant de la video ======
   var VIDEO = "https://www.youtube.com/watch?v=KOvvfNGHY9w&t=17s";
+  // Compte YouTube a choisir si l'ecran "Qui regarde ?" s'affiche
+  var COMPTE = "VODKUS";
   // =========================================================================
 
   if (window.top !== window || window.__tvBoucle) { return; }
@@ -47,8 +49,56 @@
   setInterval(masquerChoixCompte, 30000);
 
   function choixCompteVisible() {
-    return !!document.body && /en tant qu.invit|as (a )?guest/i.test(document.body.innerText || "");
+    return !!document.body && /en\s+tant\s+qu.\s*invit|as\s+(a\s+)?guest/i.test(document.body.textContent || "") && !!trouverCompte();
   }
+  function visible(e) {
+    var b = e.getBoundingClientRect();
+    return b.width > 0 && b.height > 0 && b.top < window.innerHeight && b.left < window.innerWidth;
+  }
+  function trouverCompte() {
+    // L'element le plus precis dont le texte est exactement le nom du compte
+    var l = document.body.getElementsByTagName("*"), bon = null;
+    for (var i = 0; i < l.length; i++) {
+      if ((l[i].textContent || "").replace(/\s+/g, " ").trim() === COMPTE && visible(l[i])) { bon = l[i]; }
+    }
+    return bon;
+  }
+  function cliquer(e) {
+    var b = e.getBoundingClientRect();
+    var types = ["mouseover", "mousemove", "mousedown", "mouseup", "click"];
+    for (var i = 0; i < types.length; i++) {
+      e.dispatchEvent(new MouseEvent(types[i], { bubbles: true, cancelable: true, view: window, button: 0,
+        clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 }));
+    }
+  }
+  var essais = 0;
+  function passerChoixCompte() {
+    var n = essais % 3;
+    essais++;
+    if (n === 0) { cliquer(trouverCompte()); }
+    else if (n === 1) { touche("keydown"); setTimeout(function () { touche("keyup"); }, 100); }
+    else { commande(); }
+  }
+
+  // Petit texte de diagnostic en haut a gauche, retire des que la video joue
+  var bandeau = null;
+  function diag(etape) {
+    if (!document.body) { return; }
+    if (dejaLue || libre) {
+      if (bandeau && bandeau.parentNode) { bandeau.parentNode.removeChild(bandeau); }
+      return;
+    }
+    if (!bandeau) {
+      bandeau = document.createElement("div");
+      bandeau.style.cssText = "position:fixed;top:10px;left:10px;z-index:2147483647;background:#000;color:#0f0;font:24px sans-serif;padding:8px;pointer-events:none";
+    }
+    if (!bandeau.parentNode) { document.body.appendChild(bandeau); }
+    var a = document.activeElement;
+    bandeau.textContent = "tv-boucle 1.2.0 | " + etape + " | essai " + essais +
+      " | memoire " + (localStorage.getItem(CLE) ? "oui" : "non") +
+      " | cible " + (a ? a.tagName.toLowerCase() : "-") + " | " + location.hash.substring(0, 40);
+  }
+
   // Secours : simule la touche OK sur le compte deja selectionne
   function touche(type) {
     var k = document.createEvent("Event");
@@ -82,11 +132,12 @@
   }
 
   setInterval(function () {
-    if (libre) { return; }
+    if (libre) { diag(""); return; }
     var t = Date.now();
 
     if (!dejaLue && choixCompteVisible()) {
       dernierSecours = t;
+      diag("choix du compte");
       if (t - debut < 3000 || t - derniereTouche < 10000) { return; }
       // Une seule fois : on recharge, l'ecran ne doit plus revenir
       if (aRecharger) {
@@ -100,9 +151,11 @@
           }
         } catch (err) {}
       }
-      if (t - dernierOK > 4000) { dernierOK = t; touche("keydown"); touche("keyup"); }
+      if (t - dernierOK > 4000) { dernierOK = t; passerChoixCompte(); }
       return;
     }
+
+    diag(surLaVideo() ? "attente video" : "ouverture");
 
     if (!surLaVideo()) {
       // Sortie volontaire : on laisse YouTube tranquille jusqu'au prochain allumage
