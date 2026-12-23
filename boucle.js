@@ -18,7 +18,59 @@
   var finDepuis = 0;
   var dernierEnvoi = 0;
 
-  window.addEventListener("keydown", function () { derniereTouche = Date.now(); }, true);
+  window.addEventListener("keydown", function (e) { if (!e.__auto) { derniereTouche = Date.now(); } }, true);
+
+  // --- Ecran "Qui regarde ?" ---
+  // YouTube note dans le stockage local quand cet ecran a ete montre la derniere fois.
+  // On met une date dans le futur pour qu'il ne s'affiche plus.
+  var CLE = "yt.leanback.default::recurring_actions";
+  var ECRANS = ["startup-screen-account-selector-with-guest",
+                "whos_watching_fullscreen_zero_accounts",
+                "startup-screen-signed-out-welcome-back"];
+  function masquerChoixCompte() {
+    var change = false;
+    try {
+      var o = JSON.parse(localStorage.getItem(CLE));
+      if (!o || !o.data || !o.data.data) { return false; }
+      var t = Date.now();
+      for (var i = 0; i < ECRANS.length; i++) {
+        var e = o.data.data[ECRANS[i]];
+        if (!e) { continue; }
+        if (!(e.lastFired > t + 60000)) { change = true; }
+        e.lastFired = t + 7 * 24 * 3600 * 1000;
+      }
+      localStorage.setItem(CLE, JSON.stringify(o));
+    } catch (err) {}
+    return change;
+  }
+  var aRecharger = masquerChoixCompte();
+  setInterval(masquerChoixCompte, 30000);
+
+  function choixCompteVisible() {
+    return !!document.body && /en tant qu.invit|as (a )?guest/i.test(document.body.innerText || "");
+  }
+  // Secours : simule la touche OK sur le compte deja selectionne
+  function touche(type) {
+    var k = document.createEvent("Event");
+    k.initEvent(type, true, true);
+    k.keyCode = 13; k.which = 13; k.key = "Enter"; k.code = "Enter"; k.__auto = true;
+    (document.activeElement || document.body).dispatchEvent(k);
+  }
+  var debut = Date.now(), dernierOK = 0, dernierSecours = Date.now();
+
+  function commande() {
+    // Ouvre la video par la commande interne de YouTube TV
+    try {
+      for (var c in window._yttv) {
+        var x = window._yttv[c];
+        if (x && x.instance && typeof x.instance.resolveCommand === "function") {
+          x.instance.resolveCommand({ watchEndpoint: { videoId: ID } });
+          return true;
+        }
+      }
+    } catch (err) {}
+    return false;
+  }
 
   function surLaVideo() {
     return location.hash.indexOf("/watch") !== -1 && location.hash.indexOf("v=" + ID) !== -1;
@@ -33,6 +85,25 @@
     if (libre) { return; }
     var t = Date.now();
 
+    if (!dejaLue && choixCompteVisible()) {
+      dernierSecours = t;
+      if (t - debut < 3000 || t - derniereTouche < 10000) { return; }
+      // Une seule fois : on recharge, l'ecran ne doit plus revenir
+      if (aRecharger) {
+        aRecharger = false;
+        masquerChoixCompte();
+        try {
+          if (!sessionStorage.getItem("tvBoucleRecharge")) {
+            sessionStorage.setItem("tvBoucleRecharge", "1");
+            location.reload();
+            return;
+          }
+        } catch (err) {}
+      }
+      if (t - dernierOK > 4000) { dernierOK = t; touche("keydown"); touche("keyup"); }
+      return;
+    }
+
     if (!surLaVideo()) {
       // Sortie volontaire : on laisse YouTube tranquille jusqu'au prochain allumage
       if (dejaLue && t - derniereTouche < 10000) { libre = true; return; }
@@ -42,8 +113,14 @@
     }
 
     var v = document.querySelector("video");
+    if (v && !v.paused && v.currentTime > 0) { dejaLue = true; }
+    // L'adresse est bonne mais rien ne demarre : on insiste
+    if (!dejaLue && t - dernierSecours > 12000 && t - derniereTouche > 5000) {
+      dernierSecours = t;
+      if (!commande()) { location.hash = "#/"; setTimeout(ouvrir, 1500); }
+      return;
+    }
     if (!v) { return; }
-    if (!v.paused && v.currentTime > 0) { dejaLue = true; }
 
     // Fin de la video (3 s de marge pour ne pas confondre avec la fin d'une pub)
     if (dejaLue && v.ended) {
