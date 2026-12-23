@@ -1,10 +1,13 @@
 {
   "name": "tv-boucle",
   "appName": "Video en boucle",
-  "version": "1.3.0",
-  "description": "Ouvre YouTube sur une video precise et la rejoue en boucle",
+  "version": "2.3.0",
+  "description": "Lance ta video YouTube en boucle, choisie selon l'heure ou avec la telecommande",
   "packageType": "mods",
   "websiteURL": "https://www.youtube.com/tv?v=KOvvfNGHY9w#/watch?v=KOvvfNGHY9w",
   "main": "boucle.js",
-  "keys": []
+  "keys": [
+    "ChannelUp",
+    "ChannelDown"
+  ]
 }

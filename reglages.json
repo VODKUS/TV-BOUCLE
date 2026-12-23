@@ -1,0 +1,8 @@
+{
+  "videos": [
+    {"nom": "Video 1", "lien": "https://www.youtube.com/watch?v=n2THLWjJ3Wo", "debut": "08:00", "audio": true},
+    {"nom": "Video 2", "lien": "https://www.youtube.com/watch?v=KOvvfNGHY9w&t=3639s", "debut": "20:00", "audio": true}
+  ],
+  "compte": "VODKUS",
+  "menu_secondes": 5
+}
