@@ -5,9 +5,26 @@
   var COMPTE = "VODKUS";
   // =========================================================================
 
-  if (window.top !== window || window.__tvBoucle) { return; }
-  if (!/(^|\.)youtube\.com$/.test(location.hostname) && !window.__tvBoucleTest) { return; }
-  window.__tvBoucle = true;
+  // TizenBrew peut executer ce fichier AVANT que la page existe :
+  // on attend donc la page au lieu d'abandonner.
+  var attente = null;
+  function pret() {
+    try {
+      if (window.__tvBoucle) { clearInterval(attente); return; }
+      if (window.top !== window || !document.body) { return; }
+      if (!/(^|\.)youtube\.com$/.test(location.hostname) && !window.__tvBoucleTest) { return; }
+    } catch (e) { return; }
+    window.__tvBoucle = true;
+    clearInterval(attente);
+    demarrer();
+  }
+  attente = setInterval(pret, 200);
+  try {
+    document.addEventListener("DOMContentLoaded", pret);
+    window.addEventListener("load", pret);
+  } catch (e) {}
+
+  function demarrer() {
 
   var m = /(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([A-Za-z0-9_-]{11})/.exec(VIDEO) ||
           /^([A-Za-z0-9_-]{11})$/.exec(VIDEO);
@@ -49,7 +66,8 @@
   setInterval(masquerChoixCompte, 30000);
 
   function choixCompteVisible() {
-    return !!document.body && /en\s+tant\s+qu.\s*invit|as\s+(a\s+)?guest/i.test(document.body.textContent || "") && !!trouverCompte();
+    if (/WEB_PAGE_TYPE_ACCOUNT_SELECTOR/.test(document.body.className || "")) { return true; }
+    return /en\s+tant\s+qu.\s*invit|as\s+(a\s+)?guest/i.test(document.body.textContent || "") && !!trouverCompte();
   }
   function visible(e) {
     var b = e.getBoundingClientRect();
@@ -73,18 +91,22 @@
   }
   var essais = 0;
   function passerChoixCompte() {
-    var n = essais % 3;
+    var n = essais % 4, e = trouverCompte();
     essais++;
-    if (n === 0) { cliquer(trouverCompte()); }
-    else if (n === 1) { touche("keydown"); setTimeout(function () { touche("keyup"); }, 100); }
-    else { commande(); }
+    // Recharger l'interieur de YouTube ferme cet ecran et garde le dernier compte
+    if (n === 0) { commande({ signalAction: { signal: "SOFT_RELOAD_PAGE" } }); }
+    else if (n === 1) { if (e) { cliquer(e); } }
+    else if (n === 2) { touche("keydown"); setTimeout(function () { touche("keyup"); }, 100); }
+    else { commande({ watchEndpoint: { videoId: ID } }); }
   }
+
+  function memoire() { try { return localStorage.getItem(CLE) ? "oui" : "non"; } catch (e) { return "bloquee"; } }
 
   // Petit texte de diagnostic en haut a gauche, retire des que la video joue
   var bandeau = null;
   function diag(etape) {
     if (!document.body) { return; }
-    if (dejaLue || libre) {
+    if (libre || (dejaLue && Date.now() - debut > 15000 && !choixCompteVisible())) {
       if (bandeau && bandeau.parentNode) { bandeau.parentNode.removeChild(bandeau); }
       return;
     }
@@ -94,8 +116,8 @@
     }
     if (!bandeau.parentNode) { document.body.appendChild(bandeau); }
     var a = document.activeElement;
-    bandeau.textContent = "tv-boucle 1.2.0 | " + etape + " | essai " + essais +
-      " | memoire " + (localStorage.getItem(CLE) ? "oui" : "non") +
+    bandeau.textContent = "tv-boucle 1.3.0 | " + etape + (window._yttv ? "" : " | yttv absent") + " | essai " + essais +
+      " | memoire " + memoire() +
       " | cible " + (a ? a.tagName.toLowerCase() : "-") + " | " + location.hash.substring(0, 40);
   }
 
@@ -108,13 +130,13 @@
   }
   var debut = Date.now(), dernierOK = 0, dernierSecours = Date.now();
 
-  function commande() {
-    // Ouvre la video par la commande interne de YouTube TV
+  function commande(cmd) {
+    // Commande interne de YouTube TV
     try {
       for (var c in window._yttv) {
         var x = window._yttv[c];
         if (x && x.instance && typeof x.instance.resolveCommand === "function") {
-          x.instance.resolveCommand({ watchEndpoint: { videoId: ID } });
+          x.instance.resolveCommand(cmd);
           return true;
         }
       }
@@ -135,7 +157,7 @@
     if (libre) { diag(""); return; }
     var t = Date.now();
 
-    if (!dejaLue && choixCompteVisible()) {
+    if (choixCompteVisible()) {
       dernierSecours = t;
       diag("choix du compte");
       if (t - debut < 3000 || t - derniereTouche < 10000) { return; }
@@ -155,7 +177,7 @@
       return;
     }
 
-    diag(surLaVideo() ? "attente video" : "ouverture");
+    diag(dejaLue ? "video lancee" : surLaVideo() ? "attente video" : "ouverture");
 
     if (!surLaVideo()) {
       // Sortie volontaire : on laisse YouTube tranquille jusqu'au prochain allumage
@@ -170,7 +192,7 @@
     // L'adresse est bonne mais rien ne demarre : on insiste
     if (!dejaLue && t - dernierSecours > 12000 && t - derniereTouche > 5000) {
       dernierSecours = t;
-      if (!commande()) { location.hash = "#/"; setTimeout(ouvrir, 1500); }
+      if (!commande({ watchEndpoint: { videoId: ID } })) { location.hash = "#/"; setTimeout(ouvrir, 1500); }
       return;
     }
     if (!v) { return; }
@@ -196,4 +218,6 @@
       finDepuis = 0;
     }
   }, 500);
+  }
+  pret();
 })();
